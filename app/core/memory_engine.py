@@ -1,37 +1,34 @@
 
-from collections import defaultdict, deque
-from threading import RLock
+from sqlalchemy import delete, func, select
+
+from app.core.memory_models import ConversationMemory
 
 
 class MemoryEngine:
-    """
-    Short-term memory engine for NOVA AI.
-
-    Stores recent conversation messages separately
-    for each user within the current process.
-    """
+    """Persistent, user-isolated conversation memory."""
 
     ALLOWED_ROLES = {"user", "assistant"}
     MAX_CONTENT_LENGTH = 4000
     DEFAULT_MEMORY_LIMIT = 20
     MAX_MEMORY_LIMIT = 100
 
-    def __init__(self, memory_limit=DEFAULT_MEMORY_LIMIT):
+    def __init__(self, session_factory=None, memory_limit=DEFAULT_MEMORY_LIMIT):
         if not isinstance(memory_limit, int) or isinstance(memory_limit, bool):
             raise ValueError("Memory limit must be an integer.")
 
         if not 1 <= memory_limit <= self.MAX_MEMORY_LIMIT:
             raise ValueError("Memory limit must be between 1 and 100.")
 
+        self.session_factory = session_factory
         self.memory_limit = memory_limit
-        self._memories = defaultdict(
-            lambda: deque(maxlen=self.memory_limit)
-        )
-        self._lock = RLock()
 
-    def add(self, user_id, role, content):
+    def _validate_user(self, user_id):
         if not isinstance(user_id, str) or not user_id.strip():
             raise ValueError("A valid user ID is required.")
+        return user_id.strip()
+
+    def add(self, user_id, role, content):
+        user_id = self._validate_user(user_id)
 
         if role not in self.ALLOWED_ROLES:
             raise ValueError("Unsupported memory role.")
@@ -47,43 +44,76 @@ class MemoryEngine:
             "content": content.strip()
         }
 
-        with self._lock:
-            self._memories[user_id.strip()].append(message)
+        if self.session_factory:
+            with self.session_factory() as db:
+                db.add(ConversationMemory(
+                    user_id=user_id,
+                    role=role,
+                    content=content.strip()
+                ))
+                db.commit()
+        else:
+            raise RuntimeError("Persistent database session is not configured.")
 
         return dict(message)
 
     def get_recent(self, user_id, limit=None):
-        if not isinstance(user_id, str) or not user_id.strip():
-            raise ValueError("A valid user ID is required.")
+        user_id = self._validate_user(user_id)
 
-        if limit is not None:
-            if not isinstance(limit, int) or isinstance(limit, bool):
-                raise ValueError("Limit must be an integer.")
+        if limit is None:
+            limit = self.memory_limit
 
-            if limit < 1:
-                raise ValueError("Limit must be positive.")
+        if not isinstance(limit, int) or isinstance(limit, bool):
+            raise ValueError("Limit must be an integer.")
 
-        with self._lock:
-            messages = list(self._memories.get(user_id.strip(), []))
+        if limit < 1:
+            raise ValueError("Limit must be positive.")
 
-        if limit is not None:
-            messages = messages[-limit:]
+        statement = (
+            select(ConversationMemory)
+            .where(ConversationMemory.user_id == user_id)
+            .order_by(
+                ConversationMemory.created_at.desc(),
+                ConversationMemory.id.desc()
+            )
+            .limit(limit)
+        )
 
-        return [dict(message) for message in messages]
+        with self.session_factory() as db:
+            records = db.scalars(statement).all()
+
+        records = list(reversed(records))
+
+        return [
+            {
+                "role": record.role,
+                "content": record.content
+            }
+            for record in records
+        ]
 
     def clear(self, user_id):
-        if not isinstance(user_id, str) or not user_id.strip():
-            raise ValueError("A valid user ID is required.")
+        user_id = self._validate_user(user_id)
 
-        with self._lock:
-            self._memories.pop(user_id.strip(), None)
+        statement = delete(ConversationMemory).where(
+            ConversationMemory.user_id == user_id
+        )
+
+        with self.session_factory() as db:
+            db.execute(statement)
+            db.commit()
 
         return True
 
     def count(self, user_id):
-        if not isinstance(user_id, str) or not user_id.strip():
-            raise ValueError("A valid user ID is required.")
+        user_id = self._validate_user(user_id)
 
-        with self._lock:
-            return len(self._memories.get(user_id.strip(), []))
+        statement = select(func.count()).select_from(
+            ConversationMemory
+        ).where(
+            ConversationMemory.user_id == user_id
+        )
+
+        with self.session_factory() as db:
+            return db.scalar(statement) or 0
             
