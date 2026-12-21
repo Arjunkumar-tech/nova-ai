@@ -4,10 +4,11 @@ import uuid
 from flask import Blueprint, current_app, jsonify, request, session
 
 from app.core.ai_gateway import AIProviderError
+from app.core.memory_engine import MemoryEngine
 from app.core.task_manager import TaskManager
 
+
 api_bp = Blueprint("api", __name__)
-task_manager = TaskManager()
 
 
 @api_bp.post("/v1/agents/execute")
@@ -41,6 +42,18 @@ def execute_agent():
         session["nova_memory_id"] = str(uuid.uuid4())
 
     try:
+        session_factory = current_app.extensions[
+            "nova_session_factory"
+        ]
+
+        memory_engine = MemoryEngine(
+            session_factory=session_factory
+        )
+
+        task_manager = TaskManager(
+            memory_engine=memory_engine
+        )
+
         result = task_manager.execute(
             task=task.strip(),
             language=language,
