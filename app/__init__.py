@@ -1,10 +1,24 @@
 from flask import Flask, jsonify
+
 from app.config import Config
 from app.api import api_bp
+from app.core.database import Base, create_database
+from app.core import memory_models
+
 
 def create_app(config_object=Config):
     app = Flask(__name__)
     app.config.from_object(config_object)
+
+    engine, session_factory = create_database(
+        app.config["DATABASE_URL"]
+    )
+
+    Base.metadata.create_all(engine)
+
+    app.extensions["nova_db_engine"] = engine
+    app.extensions["nova_session_factory"] = session_factory
+
     app.register_blueprint(api_bp, url_prefix="/api")
 
     @app.get("/")
@@ -22,7 +36,11 @@ def create_app(config_object=Config):
             "status": "ok",
             "service": "nova-ai",
             "phase": "1",
-            "ai_configured": bool(app.config.get("AI_API_KEY") and app.config.get("AI_MODEL"))
+            "ai_configured": bool(
+                app.config.get("AI_API_KEY")
+                and app.config.get("AI_MODEL")
+            )
         }), 200
 
     return app
+    
