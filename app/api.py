@@ -1,4 +1,5 @@
 
+import hmac
 import uuid
 
 from flask import Blueprint, current_app, jsonify, request, session
@@ -11,31 +12,75 @@ from app.core.task_manager import TaskManager
 api_bp = Blueprint("api", __name__)
 
 
+def validate_internal_api_key():
+    expected = current_app.config.get(
+        "NOVA_INTERNAL_API_KEY", ""
+    )
+
+    provided = request.headers.get(
+        "X-NOVA-API-KEY", ""
+    )
+
+    if not isinstance(expected, str) or not expected.strip():
+        return False, "api_key_not_configured"
+
+    if not isinstance(provided, str) or not provided:
+        return False, "unauthorized"
+
+    valid = hmac.compare_digest(
+        provided.encode("utf-8"),
+        expected.encode("utf-8")
+    )
+
+    if not valid:
+        return False, "unauthorized"
+
+    return True, None
+
+
 @api_bp.post("/v1/agents/execute")
 def execute_agent():
-    expected = current_app.config.get("NOVA_INTERNAL_API_KEY", "")
+    authorized, error = validate_internal_api_key()
 
-    if expected and request.headers.get("X-NOVA-API-KEY", "") != expected:
-        return jsonify({"error": "unauthorized"}), 401
+    if not authorized:
+        if error == "api_key_not_configured":
+            return jsonify({
+                "error": error,
+                "message": "Internal API authentication is not configured."
+            }), 503
 
-    payload = request.get_json(silent=True) or {}
+        return jsonify({
+            "error": "unauthorized",
+            "message": "A valid internal API key is required."
+        }), 401
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return jsonify({
+            "error": "invalid_request",
+            "message": "A valid JSON object is required."
+        }), 400
 
     task = payload.get("task")
     language = payload.get("language", "en")
 
     if not isinstance(task, str) or not task.strip():
         return jsonify({
-            "error": "task must be a non-empty string"
+            "error": "invalid_task",
+            "message": "Task must be a non-empty string."
         }), 400
 
     if len(task) > 6000:
         return jsonify({
-            "error": "task is too long; maximum is 6000 characters"
+            "error": "task_too_long",
+            "message": "Maximum task length is 6000 characters."
         }), 413
 
     if language not in ("en", "hi"):
         return jsonify({
-            "error": "language must be 'en' or 'hi'"
+            "error": "invalid_language",
+            "message": "Language must be 'en' or 'hi'."
         }), 400
 
     if "nova_memory_id" not in session:
