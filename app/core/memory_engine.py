@@ -1,35 +1,47 @@
 
+from collections import defaultdict, deque
+from threading import RLock
+
 from sqlalchemy import delete, func, select
 
 from app.core.memory_models import ConversationMemory
 
 
 class MemoryEngine:
-    """Persistent, user-isolated conversation memory."""
+    """Supports in-memory and persistent conversation memory."""
 
     ALLOWED_ROLES = {"user", "assistant"}
     MAX_CONTENT_LENGTH = 4000
     DEFAULT_MEMORY_LIMIT = 20
     MAX_MEMORY_LIMIT = 100
 
-    def __init__(self, session_factory=None, memory_limit=DEFAULT_MEMORY_LIMIT):
-        if not isinstance(memory_limit, int) or isinstance(memory_limit, bool):
-            raise ValueError("Memory limit must be an integer.")
-
-        if not 1 <= memory_limit <= self.MAX_MEMORY_LIMIT:
+    def __init__(
+        self,
+        session_factory=None,
+        memory_limit=DEFAULT_MEMORY_LIMIT
+    ):
+        if (
+            not isinstance(memory_limit, int)
+            or isinstance(memory_limit, bool)
+            or not 1 <= memory_limit <= self.MAX_MEMORY_LIMIT
+        ):
             raise ValueError("Memory limit must be between 1 and 100.")
 
         self.session_factory = session_factory
         self.memory_limit = memory_limit
+
+        # Backward-compatible in-memory storage.
+        self._memories = defaultdict(
+            lambda: deque(maxlen=self.memory_limit)
+        )
+        self._lock = RLock()
 
     def _validate_user(self, user_id):
         if not isinstance(user_id, str) or not user_id.strip():
             raise ValueError("A valid user ID is required.")
         return user_id.strip()
 
-    def add(self, user_id, role, content):
-        user_id = self._validate_user(user_id)
-
+    def _validate_message(self, role, content):
         if role not in self.ALLOWED_ROLES:
             raise ValueError("Unsupported memory role.")
 
@@ -39,23 +51,30 @@ class MemoryEngine:
         if len(content) > self.MAX_CONTENT_LENGTH:
             raise ValueError("Memory content is too long.")
 
-        message = {
-            "role": role,
-            "content": content.strip()
-        }
+        return content.strip()
 
-        if self.session_factory:
-            with self.session_factory() as db:
-                db.add(ConversationMemory(
-                    user_id=user_id,
-                    role=role,
-                    content=content.strip()
-                ))
-                db.commit()
+    def add(self, user_id, role, content):
+        user_id = self._validate_user(user_id)
+        content = self._validate_message(role, content)
+
+        if self.session_factory is None:
+            with self._lock:
+                self._memories[user_id].append({
+                    "role": role,
+                    "content": content
+                })
         else:
-            raise RuntimeError("Persistent database session is not configured.")
+            with self.session_factory() as db:
+                db.add(
+                    ConversationMemory(
+                        user_id=user_id,
+                        role=role,
+                        content=content
+                    )
+                )
+                db.commit()
 
-        return dict(message)
+        return {"role": role, "content": content}
 
     def get_recent(self, user_id, limit=None):
         user_id = self._validate_user(user_id)
@@ -63,11 +82,16 @@ class MemoryEngine:
         if limit is None:
             limit = self.memory_limit
 
-        if not isinstance(limit, int) or isinstance(limit, bool):
-            raise ValueError("Limit must be an integer.")
+        if (
+            not isinstance(limit, int)
+            or isinstance(limit, bool)
+            or limit < 1
+        ):
+            raise ValueError("Limit must be a positive integer.")
 
-        if limit < 1:
-            raise ValueError("Limit must be positive.")
+        if self.session_factory is None:
+            with self._lock:
+                return list(self._memories[user_id])[-limit:]
 
         statement = (
             select(ConversationMemory)
@@ -82,18 +106,20 @@ class MemoryEngine:
         with self.session_factory() as db:
             records = db.scalars(statement).all()
 
-        records = list(reversed(records))
+        records = reversed(records)
 
         return [
-            {
-                "role": record.role,
-                "content": record.content
-            }
+            {"role": record.role, "content": record.content}
             for record in records
         ]
 
     def clear(self, user_id):
         user_id = self._validate_user(user_id)
+
+        if self.session_factory is None:
+            with self._lock:
+                self._memories.pop(user_id, None)
+            return True
 
         statement = delete(ConversationMemory).where(
             ConversationMemory.user_id == user_id
@@ -108,10 +134,14 @@ class MemoryEngine:
     def count(self, user_id):
         user_id = self._validate_user(user_id)
 
-        statement = select(func.count()).select_from(
-            ConversationMemory
-        ).where(
-            ConversationMemory.user_id == user_id
+        if self.session_factory is None:
+            with self._lock:
+                return len(self._memories[user_id])
+
+        statement = (
+            select(func.count())
+            .select_from(ConversationMemory)
+            .where(ConversationMemory.user_id == user_id)
         )
 
         with self.session_factory() as db:
