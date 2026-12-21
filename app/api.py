@@ -27,12 +27,10 @@ def validate_internal_api_key():
     if not isinstance(provided, str) or not provided:
         return False, "unauthorized"
 
-    valid = hmac.compare_digest(
+    if not hmac.compare_digest(
         provided.encode("utf-8"),
         expected.encode("utf-8")
-    )
-
-    if not valid:
+    ):
         return False, "unauthorized"
 
     return True, None
@@ -95,8 +93,13 @@ def execute_agent():
             session_factory=session_factory
         )
 
+        usage_monitor = current_app.extensions[
+            "nova_usage_monitor"
+        ]
+
         task_manager = TaskManager(
-            memory_engine=memory_engine
+            memory_engine=memory_engine,
+            usage_monitor=usage_monitor
         )
 
         result = task_manager.execute(
