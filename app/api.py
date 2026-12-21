@@ -1,4 +1,7 @@
-from flask import Blueprint, current_app, jsonify, request
+
+import uuid
+
+from flask import Blueprint, current_app, jsonify, request, session
 
 from app.core.ai_gateway import AIProviderError
 from app.core.task_manager import TaskManager
@@ -34,11 +37,15 @@ def execute_agent():
             "error": "language must be 'en' or 'hi'"
         }), 400
 
+    if "nova_memory_id" not in session:
+        session["nova_memory_id"] = str(uuid.uuid4())
+
     try:
         result = task_manager.execute(
             task=task.strip(),
             language=language,
-            config=current_app.config
+            config=current_app.config,
+            user_id=session["nova_memory_id"]
         )
 
         return jsonify(result), 200
@@ -48,3 +55,4 @@ def execute_agent():
             "error": "ai_provider_error",
             "message": str(exc)
         }), 502
+        
