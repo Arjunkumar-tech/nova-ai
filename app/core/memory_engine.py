@@ -30,7 +30,6 @@ class MemoryEngine:
         self.session_factory = session_factory
         self.memory_limit = memory_limit
 
-        # Backward-compatible in-memory storage.
         self._memories = defaultdict(
             lambda: deque(maxlen=self.memory_limit)
         )
@@ -57,12 +56,14 @@ class MemoryEngine:
         user_id = self._validate_user(user_id)
         content = self._validate_message(role, content)
 
+        message = {
+            "role": role,
+            "content": content
+        }
+
         if self.session_factory is None:
             with self._lock:
-                self._memories[user_id].append({
-                    "role": role,
-                    "content": content
-                })
+                self._memories[user_id].append(dict(message))
         else:
             with self.session_factory() as db:
                 db.add(
@@ -74,7 +75,7 @@ class MemoryEngine:
                 )
                 db.commit()
 
-        return {"role": role, "content": content}
+        return dict(message)
 
     def get_recent(self, user_id, limit=None):
         user_id = self._validate_user(user_id)
@@ -91,7 +92,10 @@ class MemoryEngine:
 
         if self.session_factory is None:
             with self._lock:
-                return list(self._memories[user_id])[-limit:]
+                messages = list(self._memories[user_id])[-limit:]
+
+                # Return independent copies, not stored references.
+                return [dict(message) for message in messages]
 
         statement = (
             select(ConversationMemory)
@@ -106,12 +110,15 @@ class MemoryEngine:
         with self.session_factory() as db:
             records = db.scalars(statement).all()
 
-        records = reversed(records)
+            messages = [
+                {
+                    "role": record.role,
+                    "content": record.content
+                }
+                for record in reversed(records)
+            ]
 
-        return [
-            {"role": record.role, "content": record.content}
-            for record in records
-        ]
+        return messages
 
     def clear(self, user_id):
         user_id = self._validate_user(user_id)
