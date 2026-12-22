@@ -24,14 +24,14 @@ def validate_internal_api_key():
     if not isinstance(expected, str) or not expected.strip():
         return False, "api_key_not_configured"
 
-    if not isinstance(provided, str) or not provided:
-        return False, "unauthorized"
+    if not isinstance(provided, str) or not provided.strip():
+        return False, "missing_api_key"
 
-    if not hmac.compare_digest(
-        provided.encode("utf-8"),
-        expected.encode("utf-8")
-    ):
-        return False, "unauthorized"
+    expected = expected.strip()
+    provided = provided.strip()
+
+    if not hmac.compare_digest(provided, expected):
+        return False, "key_mismatch"
 
     return True, None
 
@@ -48,8 +48,8 @@ def execute_agent():
             }), 503
 
         return jsonify({
-            "error": "unauthorized",
-            "message": "A valid internal API key is required."
+            "error": error,
+            "message": "API authentication failed."
         }), 401
 
     payload = request.get_json(silent=True)
@@ -111,9 +111,9 @@ def execute_agent():
 
         return jsonify(result), 200
 
-    except AIProviderError as exc:
+    except AIProviderError:
         return jsonify({
             "error": "ai_provider_error",
-            "message": str(exc)
+            "message": "AI provider execution failed. Check Render logs."
         }), 502
         
