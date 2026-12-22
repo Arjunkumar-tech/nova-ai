@@ -1,7 +1,13 @@
+
+import logging
 import requests
+
+logger = logging.getLogger(__name__)
+
 
 class AIProviderError(Exception):
     pass
+
 
 class AIGateway:
     def __init__(self, config):
@@ -13,8 +19,11 @@ class AIGateway:
 
     def chat(self, messages):
         if not self.api_key or not self.model:
-            raise AIProviderError("AI provider is not configured. Set AI_API_KEY and AI_MODEL.")
+            logger.error("AI provider configuration is incomplete.")
+            raise AIProviderError("AI provider is not configured.")
+
         url = f"{self.base_url}/chat/completions"
+
         try:
             response = requests.post(
                 url,
@@ -30,18 +39,33 @@ class AIGateway:
                 },
                 timeout=self.timeout
             )
-            response.raise_for_status()
+
+            if not response.ok:
+                logger.error(
+                    "AI provider HTTP error. Status: %s, Response: %s",
+                    response.status_code,
+                    response.text[:1000]
+                )
+                response.raise_for_status()
+
             data = response.json()
             content = data["choices"][0]["message"]["content"]
+
             if not isinstance(content, str) or not content.strip():
+                logger.error("AI provider returned empty or invalid content.")
                 raise AIProviderError("AI provider returned an empty response.")
+
             return content.strip()
+
         except requests.Timeout as exc:
+            logger.exception("AI provider request timed out.")
             raise AIProviderError("AI provider request timed out.") from exc
+
         except requests.RequestException as exc:
-            status = getattr(getattr(exc, "response", None), "status_code", None)
-            if status in (401, 403):
-                raise AIProviderError("AI provider rejected the credentials or permissions.") from exc
-            raise AIProviderError("AI provider request failed. Check provider URL, model, and service status.") from exc
+            logger.exception("AI provider HTTP request failed.")
+            raise AIProviderError("AI provider request failed.") from exc
+
         except (KeyError, IndexError, TypeError, ValueError) as exc:
-            raise AIProviderError("AI provider returned an invalid response format.") from exc
+            logger.exception("AI provider response parsing failed.")
+            raise AIProviderError("AI provider returned an invalid response.") from exc
+            
