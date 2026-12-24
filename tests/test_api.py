@@ -1,3 +1,4 @@
+
 from unittest.mock import patch
 
 
@@ -96,11 +97,14 @@ def test_executes_research_agent(mock_chat, client):
 
     assert data["status"] == "completed"
     assert data["agent"] == "research_agent"
-    assert data["result"] == "Research report on renewable energy."
+    assert data["result"] == (
+        "Research report on renewable energy."
+    )
     assert "task_id" in data
 
     mock_chat.assert_called_once()
-    
+
+
 @patch(
     "app.agents.manager.AIGateway.chat",
     return_value="A practical business plan for a solar energy startup."
@@ -128,7 +132,8 @@ def test_executes_business_agent(mock_chat, client):
     assert "task_id" in data
 
     mock_chat.assert_called_once()
-    
+
+
 @patch(
     "app.agents.manager.AIGateway.chat",
     return_value="Python code generated successfully."
@@ -150,11 +155,14 @@ def test_executes_developer_agent(mock_chat, client):
 
     assert data["status"] == "completed"
     assert data["agent"] == "developer_agent"
-    assert data["result"] == "Python code generated successfully."
+    assert data["result"] == (
+        "Python code generated successfully."
+    )
     assert "task_id" in data
 
     mock_chat.assert_called_once()
-    
+
+
 @patch(
     "app.agents.manager.AIGateway.chat",
     return_value="A complete digital marketing strategy."
@@ -178,6 +186,35 @@ def test_executes_marketing_agent(mock_chat, client):
     assert data["agent"] == "marketing_agent"
     assert data["result"] == (
         "A complete digital marketing strategy."
+    )
+    assert "task_id" in data
+
+    mock_chat.assert_called_once()
+
+
+@patch(
+    "app.agents.manager.AIGateway.chat",
+    return_value="A clear financial analysis with budget and cash-flow recommendations."
+)
+def test_executes_finance_agent(mock_chat, client):
+    response = client.post(
+        "/api/v1/agents/execute",
+        headers={"X-NOVA-API-KEY": "test-internal-key"},
+        json={
+            "task": "Analyze a small business budget and explain its cash flow.",
+            "language": "en",
+            "agent_id": "finance_agent"
+        }
+    )
+
+    assert response.status_code == 200
+
+    data = response.get_json()
+
+    assert data["status"] == "completed"
+    assert data["agent"] == "finance_agent"
+    assert data["result"] == (
+        "A clear financial analysis with budget and cash-flow recommendations."
     )
     assert "task_id" in data
 
