@@ -5,8 +5,12 @@ from app.agents.manager import AgentManager
 from app.core.memory_engine import MemoryEngine
 
 
+MAX_MEMORY_CONTENT_LENGTH = 4000
+MAX_HISTORY_MESSAGES = 4
+MAX_HISTORY_ITEM_LENGTH = 1200
+
+
 class TaskManager:
-    """Coordinates AI execution, memory and usage tracking."""
 
     def __init__(
         self,
@@ -27,19 +31,48 @@ class TaskManager:
         agent_id="general_assistant"
     ):
         if not isinstance(task, str) or not task.strip():
-            raise ValueError("Task must not be empty.")
+            raise ValueError("Task must be a non-empty string.")
 
         if language not in ("en", "hi"):
             raise ValueError("Unsupported language.")
 
         if not isinstance(user_id, str) or not user_id.strip():
-            raise ValueError("A valid user ID is required.")
+            raise ValueError("User ID is required.")
 
         task = task.strip()
 
-        history = self.memory_engine.get_recent(user_id)
-        messages = history + [
-            {"role": "user", "content": task}
+        # Load only a small amount of recent conversation history.
+        history = self.memory_engine.get_recent(
+            user_id,
+            limit=MAX_HISTORY_MESSAGES
+        )
+
+        # Bound each history entry to prevent oversized AI prompts.
+        safe_history = []
+
+        for item in history:
+            if not isinstance(item, dict):
+                continue
+
+            role = item.get("role")
+            content = item.get("content")
+
+            if role not in ("user", "assistant"):
+                continue
+
+            if not isinstance(content, str):
+                continue
+
+            safe_history.append({
+                "role": role,
+                "content": content[:MAX_HISTORY_ITEM_LENGTH]
+            })
+
+        messages = safe_history + [
+            {
+                "role": "user",
+                "content": task
+            }
         ]
 
         result = self.agent_manager.execute(
@@ -53,10 +86,20 @@ class TaskManager:
         answer = result.get("result")
 
         if not isinstance(answer, str) or not answer.strip():
-            raise ValueError("Agent returned an invalid result.")
+            raise ValueError("Agent returned an empty response.")
 
-        self.memory_engine.add(user_id, "user", task)
-        self.memory_engine.add(user_id, "assistant", answer)
+        # Save bounded copies in memory, but preserve full AI output.
+        self.memory_engine.add(
+            user_id,
+            "user",
+            task[:MAX_MEMORY_CONTENT_LENGTH]
+        )
+
+        self.memory_engine.add(
+            user_id,
+            "assistant",
+            answer[:MAX_MEMORY_CONTENT_LENGTH]
+        )
 
         if self.usage_monitor is not None:
             self.usage_monitor.record_success(
@@ -71,7 +114,9 @@ class TaskManager:
             "status": "completed",
             "agent": result["agent"],
             "result": answer,
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(
+                timezone.utc
+            ).isoformat(),
             "usage": (
                 self.usage_monitor.get_summary(user_id)
                 if self.usage_monitor is not None
