@@ -1,52 +1,81 @@
 # NOVA AI — Global AI Operating System
-Phase 1: AI Core Foundation (starter scaffold)
 
-## What is included
-- Flask application factory and versioned API blueprint
-- Provider-neutral OpenAI-compatible model gateway
-- Agent registry and task orchestration foundation
-- Health endpoint and configuration validation
-- Unit tests with mocked model responses
-- Render/Gunicorn deployment files
+NOVA AI is being built as a modular AI workforce that coordinates specialized agents to help complete user-authorized digital work.
 
-## Android-friendly setup
-1. Create a GitHub repository named `nova-ai`.
-2. Upload the contents of this ZIP to the repository root.
-3. In Render, create a new Web Service from that repository.
-4. Build command: `pip install -r requirements.txt`
-5. Start command: `gunicorn --workers 1 --threads 4 --timeout 60 --bind 0.0.0.0:$PORT run:app`
-6. Add environment variables:
-   - `SECRET_KEY` = a long random secret
-   - `AI_BASE_URL` = `https://api.openai.com/v1`
-   - `AI_API_KEY` = your provider API key (keep secret; never commit it)
-   - `AI_MODEL` = the exact model ID available to your provider
+## Current foundation
+- Flask application factory and versioned API
+- OpenAI-compatible primary and fallback model gateway
+- Registered specialist agents and sequential workflow orchestration
+- PostgreSQL support through SQLAlchemy and psycopg
+- Persistent conversation memory and usage records
+- Internal API-key protection for execution endpoints
+- Database-aware health endpoint
+- Hindi and English response mode
+- Automated tests through GitHub Actions
 
-## Local run
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-python run.py
-```
+## Important current limitations
+- The execution API uses a shared internal API key; it is not customer login.
+- The Flask session ID is an anonymous conversation identifier, not verified identity.
+- There is not yet full multi-tenant authentication, customer billing, web browsing, source verification, PDF export, or external app execution.
+- Workflows currently run specialist agents sequentially.
+- Research responses must not be treated as externally verified unless a source-retrieval feature is added and evidence is shown.
 
 ## API
-- `GET /api/health` — service health (does not expose secrets)
-- `POST /api/v1/agents/execute` — execute the registered `general_assistant` agent
+- `GET /api/health` — checks application and database availability.
+- `POST /api/v1/agents/execute` — executes one registered agent.
+- `POST /api/v1/workflows/execute` — runs a sequential multi-agent workflow.
 
-Example request:
+Both execution endpoints require the `X-NOVA-API-KEY` header to match `NOVA_INTERNAL_API_KEY`.
+
+Example agent request:
 ```json
 {
-  "task": "Create a 5-step launch checklist for a small online store.",
-  "language": "en"
+  "task": "Create a practical launch checklist for a small online store.",
+  "language": "en",
+  "agent_id": "general_assistant"
 }
 ```
 
-The execute endpoint requires `X-NOVA-API-KEY` to match `NOVA_INTERNAL_API_KEY` when that environment variable is configured. For production, configure it and keep it private. User accounts, tenant isolation, persistent memory, billing, and external tool execution are deliberately scheduled for later phases; this scaffold is not yet a public multi-tenant production service.
+Example workflow request:
+```json
+{
+  "task": "Prepare a launch plan for a small online store.",
+  "language": "en",
+  "agent_ids": ["research_agent", "business_agent", "marketing_agent"]
+}
+```
 
-## Cost and safety defaults
-- One model call per task
-- Bounded input length and output tokens
-- No autonomous external actions
-- No fake AI fallback: provider failures return a clear error
-- No secrets in logs or API responses
+## Environment variables
+- `SECRET_KEY`
+- `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`
+- Optional fallback: `AI_FALLBACK_API_KEY`, `AI_FALLBACK_BASE_URL`, `AI_FALLBACK_MODEL`
+- `NOVA_INTERNAL_API_KEY`
+- `DATABASE_URL`
+- Optional: `AI_TIMEOUT_SECONDS`, `AI_MAX_OUTPUT_TOKENS`, `SESSION_COOKIE_SECURE`
+
+Never put real API keys, database passwords, or secret values in GitHub.
+
+## Render deployment
+Build command:
+```bash
+pip install -r requirements.txt
+```
+
+Start command:
+```bash
+gunicorn --workers 2 --threads 4 --timeout 60 --bind 0.0.0.0:$PORT run:app
+```
+
+Set `DATABASE_URL` to the Neon PostgreSQL connection string and configure the AI and internal API secrets in Render Environment. Do not deploy the development branch to the live service until its CI and acceptance tests pass.
+
+## Local tests
+```bash
+pip install -r requirements.txt
+python -m pytest -q
+```
+
+## Development releases
+- Release 1: AI Core hardening
+- Release 2: AI Workforce and workflow recovery
+- Release 3: Execution intelligence, evidence-based research and reports
+- Release 4: SaaS authentication, tenant dashboard and billing foundation
