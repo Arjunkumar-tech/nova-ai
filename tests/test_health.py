@@ -1,10 +1,9 @@
-from unittest.mock import patch
-
 from sqlalchemy.exc import OperationalError
 
 
 def test_health_endpoint_checks_database(client):
     response = client.get("/api/health")
+
     assert response.status_code == 200
     data = response.get_json()
     assert data["status"] == "ok"
@@ -12,12 +11,21 @@ def test_health_endpoint_checks_database(client):
     assert data["database"] == "connected"
 
 
-def test_health_returns_degraded_when_database_is_unavailable(client, app):
-    engine = app.extensions["nova_db_engine"]
-    with patch.object(engine, "connect", side_effect=OperationalError(
-        "SELECT 1", {}, Exception("database unavailable")
-    )):
-        response = client.get("/api/health")
+def test_health_returns_degraded_when_database_is_unavailable(app, client, monkeypatch):
+    class BrokenConnection:
+        def __enter__(self):
+            raise OperationalError("SELECT 1", {}, Exception("database unavailable"))
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            return False
+
+    monkeypatch.setattr(
+        app.extensions["nova_db_engine"],
+        "connect",
+        lambda: BrokenConnection()
+    )
+
+    response = client.get("/api/health")
 
     assert response.status_code == 503
     data = response.get_json()
