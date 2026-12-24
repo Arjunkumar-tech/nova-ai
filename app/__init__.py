@@ -4,7 +4,7 @@ from flask import Flask, jsonify, render_template
 from app.config import Config
 from app.api import api_bp
 from app.core.database import Base, create_database
-from app.core import memory_models
+from app.core import memory_models, usage_models
 from app.core.usage_monitor import UsageMonitor
 
 
@@ -20,7 +20,9 @@ def create_app(config_object=Config):
 
     app.extensions["nova_db_engine"] = engine
     app.extensions["nova_session_factory"] = session_factory
-    app.extensions["nova_usage_monitor"] = UsageMonitor()
+    app.extensions["nova_usage_monitor"] = UsageMonitor(
+        session_factory=session_factory
+    )
 
     app.register_blueprint(api_bp, url_prefix="/api")
 
