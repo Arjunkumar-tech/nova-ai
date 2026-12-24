@@ -33,6 +33,20 @@ def test_rejects_invalid_language(client):
     assert response.status_code == 400
 
 
+def test_rejects_unknown_agent(client):
+    response = client.post(
+        "/api/v1/agents/execute",
+        headers={"X-NOVA-API-KEY": "test-internal-key"},
+        json={
+            "task": "Research renewable energy",
+            "agent_id": "unknown_agent"
+        }
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "invalid_agent"
+
+
 @patch(
     "app.agents.manager.AIGateway.chat",
     return_value="A practical launch plan."
@@ -59,3 +73,31 @@ def test_executes_general_agent(mock_chat, client):
     assert "created_at" in data
 
     mock_chat.assert_called_once()
+
+
+@patch(
+    "app.agents.manager.AIGateway.chat",
+    return_value="Research report on renewable energy."
+)
+def test_executes_research_agent(mock_chat, client):
+    response = client.post(
+        "/api/v1/agents/execute",
+        headers={"X-NOVA-API-KEY": "test-internal-key"},
+        json={
+            "task": "Research renewable energy",
+            "language": "en",
+            "agent_id": "research_agent"
+        }
+    )
+
+    assert response.status_code == 200
+
+    data = response.get_json()
+
+    assert data["status"] == "completed"
+    assert data["agent"] == "research_agent"
+    assert data["result"] == "Research report on renewable energy."
+    assert "task_id" in data
+
+    mock_chat.assert_called_once()
+    
