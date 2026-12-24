@@ -1,10 +1,10 @@
-
 import pytest
 
 from app import create_app
+from app.config import Config
 
 
-class TestConfig:
+class TestConfig(Config):
     TESTING = True
     SECRET_KEY = "test-secret"
     DEBUG = False
@@ -30,4 +30,3 @@ def app():
 @pytest.fixture
 def client(app):
     return app.test_client()
-    
