@@ -101,3 +101,31 @@ def test_executes_research_agent(mock_chat, client):
 
     mock_chat.assert_called_once()
     
+@patch(
+    "app.agents.manager.AIGateway.chat",
+    return_value="A practical business plan for a solar energy startup."
+)
+def test_executes_business_agent(mock_chat, client):
+    response = client.post(
+        "/api/v1/agents/execute",
+        headers={"X-NOVA-API-KEY": "test-internal-key"},
+        json={
+            "task": "Create a business plan for a small solar energy startup in India.",
+            "language": "en",
+            "agent_id": "business_agent"
+        }
+    )
+
+    assert response.status_code == 200
+
+    data = response.get_json()
+
+    assert data["status"] == "completed"
+    assert data["agent"] == "business_agent"
+    assert data["result"] == (
+        "A practical business plan for a solar energy startup."
+    )
+    assert "task_id" in data
+
+    mock_chat.assert_called_once()
+    
