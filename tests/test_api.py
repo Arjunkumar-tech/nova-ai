@@ -129,3 +129,29 @@ def test_executes_business_agent(mock_chat, client):
 
     mock_chat.assert_called_once()
     
+@patch(
+    "app.agents.manager.AIGateway.chat",
+    return_value="Python code generated successfully."
+)
+def test_executes_developer_agent(mock_chat, client):
+    response = client.post(
+        "/api/v1/agents/execute",
+        headers={"X-NOVA-API-KEY": "test-internal-key"},
+        json={
+            "task": "Write a Python function to calculate factorial.",
+            "language": "en",
+            "agent_id": "developer_agent"
+        }
+    )
+
+    assert response.status_code == 200
+
+    data = response.get_json()
+
+    assert data["status"] == "completed"
+    assert data["agent"] == "developer_agent"
+    assert data["result"] == "Python code generated successfully."
+    assert "task_id" in data
+
+    mock_chat.assert_called_once()
+    
