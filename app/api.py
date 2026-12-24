@@ -4,6 +4,7 @@ import uuid
 
 from flask import Blueprint, current_app, jsonify, request, session
 
+from app.agents.registry import AGENT_REGISTRY
 from app.core.ai_gateway import AIProviderError
 from app.core.memory_engine import MemoryEngine
 from app.core.task_manager import TaskManager
@@ -13,13 +14,8 @@ api_bp = Blueprint("api", __name__)
 
 
 def validate_internal_api_key():
-    expected = current_app.config.get(
-        "NOVA_INTERNAL_API_KEY", ""
-    )
-
-    provided = request.headers.get(
-        "X-NOVA-API-KEY", ""
-    )
+    expected = current_app.config.get("NOVA_INTERNAL_API_KEY", "")
+    provided = request.headers.get("X-NOVA-API-KEY", "")
 
     if not isinstance(expected, str) or not expected.strip():
         return False, "api_key_not_configured"
@@ -27,10 +23,7 @@ def validate_internal_api_key():
     if not isinstance(provided, str) or not provided.strip():
         return False, "missing_api_key"
 
-    expected = expected.strip()
-    provided = provided.strip()
-
-    if not hmac.compare_digest(provided, expected):
+    if not hmac.compare_digest(provided.strip(), expected.strip()):
         return False, "key_mismatch"
 
     return True, None
@@ -62,6 +55,7 @@ def execute_agent():
 
     task = payload.get("task")
     language = payload.get("language", "en")
+    agent_id = payload.get("agent_id", "general_assistant")
 
     if not isinstance(task, str) or not task.strip():
         return jsonify({
@@ -79,6 +73,12 @@ def execute_agent():
         return jsonify({
             "error": "invalid_language",
             "message": "Language must be 'en' or 'hi'."
+        }), 400
+
+    if not isinstance(agent_id, str) or agent_id not in AGENT_REGISTRY:
+        return jsonify({
+            "error": "invalid_agent",
+            "message": "The requested agent is not available."
         }), 400
 
     if "nova_memory_id" not in session:
@@ -106,7 +106,8 @@ def execute_agent():
             task=task.strip(),
             language=language,
             config=current_app.config,
-            user_id=session["nova_memory_id"]
+            user_id=session["nova_memory_id"],
+            agent_id=agent_id
         )
 
         return jsonify(result), 200
