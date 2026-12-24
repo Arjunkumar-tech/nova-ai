@@ -155,3 +155,31 @@ def test_executes_developer_agent(mock_chat, client):
 
     mock_chat.assert_called_once()
     
+@patch(
+    "app.agents.manager.AIGateway.chat",
+    return_value="A complete digital marketing strategy."
+)
+def test_executes_marketing_agent(mock_chat, client):
+    response = client.post(
+        "/api/v1/agents/execute",
+        headers={"X-NOVA-API-KEY": "test-internal-key"},
+        json={
+            "task": "Create a digital marketing strategy for a small online business.",
+            "language": "en",
+            "agent_id": "marketing_agent"
+        }
+    )
+
+    assert response.status_code == 200
+
+    data = response.get_json()
+
+    assert data["status"] == "completed"
+    assert data["agent"] == "marketing_agent"
+    assert data["result"] == (
+        "A complete digital marketing strategy."
+    )
+    assert "task_id" in data
+
+    mock_chat.assert_called_once()
+    
