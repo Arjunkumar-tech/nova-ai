@@ -1,5 +1,5 @@
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, render_template
 
 from app.config import Config
 from app.api import api_bp
@@ -26,12 +26,7 @@ def create_app(config_object=Config):
 
     @app.get("/")
     def index():
-        return jsonify({
-            "name": "NOVA AI",
-            "tagline": "Your Intelligent Digital Workforce",
-            "status": "foundation-ready",
-            "api_health": "/api/health"
-        })
+        return render_template("index.html")
 
     @app.get("/api/health")
     def health():
