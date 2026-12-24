@@ -15,6 +15,16 @@ class Config:
     AI_API_KEY = os.getenv("AI_API_KEY", "")
     AI_MODEL = os.getenv("AI_MODEL", "")
 
+    AI_FALLBACK_BASE_URL = os.getenv(
+        "AI_FALLBACK_BASE_URL", ""
+    ).rstrip("/")
+    AI_FALLBACK_API_KEY = os.getenv(
+        "AI_FALLBACK_API_KEY", ""
+    )
+    AI_FALLBACK_MODEL = os.getenv(
+        "AI_FALLBACK_MODEL", ""
+    )
+
     AI_TIMEOUT_SECONDS = int(
         os.getenv("AI_TIMEOUT_SECONDS", "45")
     )
