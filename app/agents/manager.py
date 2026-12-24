@@ -1,4 +1,3 @@
-
 from app.agents.registry import AGENT_REGISTRY
 from app.core.ai_gateway import AIGateway
 
@@ -29,14 +28,21 @@ class AgentManager:
         messages = [
             {
                 "role": "system",
-                "content": agent["system_prompt"] + " " + language_instruction
+                "content": (
+                    agent["system_prompt"]
+                    + " "
+                    + language_instruction
+                )
             }
         ]
 
         if conversation_history:
             messages.extend(conversation_history)
         else:
-            messages.append({"role": "user", "content": task})
+            messages.append({
+                "role": "user",
+                "content": task
+            })
 
         result = gateway.chat(messages)
 
