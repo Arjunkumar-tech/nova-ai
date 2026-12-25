@@ -5,7 +5,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.config import Config
 from app.api import api_bp
 from app.core.database import Base, create_database
-from app.core import memory_models, usage_models
+from app.core import memory_models, usage_models, workflow_models
 from app.core.usage_monitor import UsageMonitor
 
 
